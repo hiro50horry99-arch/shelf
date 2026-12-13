@@ -118,6 +118,7 @@ main{padding:0 0 calc(150px + env(safe-area-inset-bottom))}
 #lock p{margin:0 0 18px;color:var(--mut);font-size:13.5px;line-height:1.7}
 #lock input[type=password],#lock input[type=text]{width:100%;padding:14px 16px;border:1.5px solid var(--line);border-radius:14px;font-size:17px;background:var(--card);margin-bottom:10px}
 #lock input:focus{outline:none;border-color:var(--ac)}
+#lock input.mask{-webkit-text-security:disc;text-security:disc}
 #lock label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mut);margin:2px 4px 14px}
 #lock .err{color:var(--dan);font-size:14px;min-height:20px;margin-bottom:8px}
 #lock .primary{width:100%;padding:15px;border-radius:14px;background:var(--fg);color:#fff;font-size:16px;font-weight:700}
@@ -616,7 +617,10 @@ async function savePw(pw,ans){const salt=hex(crypto.getRandomValues(new Uint8Arr
 
 function showLock(mode){L.mode=mode;$('#lock').hidden=false;drawLock();setTimeout(()=>{const i=$('#lock input:not([type=checkbox])');i&&i.focus()},50)}
 function hideLock(){$('#lock').hidden=true;$('#lock').innerHTML=''}
-const field=(id,ph,ac='off')=>`<input type=password id=${id} placeholder="${ph}" autocomplete=${ac}>`;
+// the maiden-name field is type=text (a password field blocks the Japanese keyboard) and hidden with CSS instead
+const field=(id,ph,ac='off')=>id==='ans'
+  ?`<input type=text id=ans class=mask placeholder="${ph}" lang=ja autocomplete=off autocorrect=off autocapitalize=off spellcheck=false>`
+  :`<input type=password id=${id} placeholder="${ph}" autocomplete=${ac}>`;
 const ANS_NOTE='決めたときと同じ書き方（漢字かひらがな）で入れてください。';
 function drawLock(err=''){
   const M=L.mode,p=LS.get('pw',null),had=!!p;
@@ -647,7 +651,7 @@ function drawLock(err=''){
     <div><button class=link type=button id=pwAlt>${alt}</button></div>
   </form>`;
   const f=$('#lock form');
-  $('#pwShow').onchange=e=>f.querySelectorAll('input:not([type=checkbox])').forEach(i=>i.type=e.target.checked?'text':'password');
+  $('#pwShow').onchange=e=>f.querySelectorAll('input:not([type=checkbox])').forEach(i=>{if(i.id==='ans')i.classList.toggle('mask',!e.target.checked);else i.type=e.target.checked?'text':'password'});
   $('#pwAlt').onclick=altFn;
   f.onsubmit=e=>{e.preventDefault();submitPw()};
 }
