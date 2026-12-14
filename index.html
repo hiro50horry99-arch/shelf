@@ -78,6 +78,11 @@ main{padding:0 0 calc(150px + env(safe-area-inset-bottom))}
 #viewer{position:fixed;inset:0;z-index:20;background:#000;touch-action:none;-webkit-touch-callout:none;user-select:none}
 #vstage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
 #vimg{max-width:100%;max-height:100%;transform-origin:center;will-change:transform;-webkit-user-drag:none;pointer-events:none}
+#vvid{max-width:100%;max-height:100%;background:#000}
+.c .dur{position:absolute;left:5px;bottom:5px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;font-weight:700;padding:2px 6px;border-radius:6px}
+#viewer.isvid .vbar.top{padding-bottom:30px}
+#viewer.isvid .vbar.bot{bottom:auto;top:calc(54px + env(safe-area-inset-top));background:none;padding:0 14px}
+#viewer.isvid .vhelp{display:none}
 .vbar{position:absolute;left:0;right:0;display:flex;align-items:center;gap:10px;padding:10px 14px;transition:opacity .2s;color:#fff}
 .vbar.top{top:0;padding-top:calc(12px + env(safe-area-inset-top));background:linear-gradient(rgba(0,0,0,.7),transparent)}
 .vbar.bot{bottom:0;padding-bottom:calc(14px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.7))}
@@ -135,7 +140,7 @@ body.veil #app,body.veil #viewer{filter:blur(30px)}
 <div id="app">
   <header id="top"></header>
   <main id="main"></main>
-  <button id="fab"><svg class="ic" viewBox="0 0 24 24" style="stroke:#fff"><path d="M12 5v14M5 12h14"/></svg>写真を追加</button>
+  <button id="fab"><svg class="ic" viewBox="0 0 24 24" style="stroke:#fff"><path d="M12 5v14M5 12h14"/></svg>追加</button>
   <nav id="tabs">
     <button data-tab="photos"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></svg>写真</button>
     <button data-tab="albums"><svg class="ic" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>アルバム</button>
@@ -144,7 +149,7 @@ body.veil #app,body.veil #viewer{filter:blur(30px)}
   <div id="selbar" hidden></div>
 </div>
 <div id="viewer" hidden>
-  <div id="vstage"><img id="vimg" alt=""></div>
+  <div id="vstage"><img id="vimg" alt=""><video id="vvid" controls playsinline controlslist="nodownload" hidden></video></div>
   <div class="vbar top"><button class="vback" id="vClose">‹ 戻る</button><div id="vinfo"></div></div>
   <div class="vhelp">左右にスワイプで前後の写真・2 回タップで拡大</div>
   <div class="vbar bot" id="vbot"></div>
@@ -153,7 +158,7 @@ body.veil #app,body.veil #viewer{filter:blur(30px)}
 <div id="dlg" hidden></div>
 <div id="lock" hidden></div>
 <div id="toast"></div>
-<input type="file" id="pick" accept="image/*" multiple hidden>
+<input type="file" id="pick" accept="image/*,video/*" multiple hidden>
 <input type="file" id="cam" accept="image/*" capture="user" hidden>
 <input type="file" id="zipin" accept=".zip,application/zip" hidden>
 <script>
@@ -171,9 +176,12 @@ const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const safe=s=>s.replace(/[\\/:*?"<>|]/g,'_');
 const hex=buf=>[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
 const MIME={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',heic:'image/heic',avif:'image/avif'};
-const IMG_RE=/\.(jpe?g|png|webp|gif|heic|avif)$/i;
+Object.assign(MIME,{mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',webm:'video/webm','3gp':'video/3gpp',mkv:'video/x-matroska'});
+const IMG_RE=/\.(jpe?g|png|webp|gif|heic|avif|mp4|m4v|mov|webm|3gp|mkv)$/i;
+const isVid=m=>(m.type||'').startsWith('video/');
+const fmtDur=s=>{s=Math.round(s||0);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return h?`${h}:${p2(m)}:${p2(x)}`:`${m}:${p2(x)}`};
 const mimeOf=n=>MIME[(n.split('.').pop()||'').toLowerCase()]||'image/jpeg';
-const extOf=(type,name)=>{const m=(name||'').match(IMG_RE);if(m)return m[1].toLowerCase();return({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','image/heic':'heic','image/avif':'avif'})[type]||'jpg'};
+const extOf=(type,name)=>{const m=(name||'').match(IMG_RE);if(m)return m[1].toLowerCase();return({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','image/heic':'heic','image/avif':'avif','video/mp4':'mp4','video/quicktime':'mov','video/webm':'webm','video/3gpp':'3gp','video/x-matroska':'mkv'})[type]||(type.startsWith('video/')?'mp4':'jpg')};
 const IC={
   folder:'<svg class="ic" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
   trash:'<svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
@@ -239,6 +247,26 @@ async function makeThumb(blob){
   const thumb=await new Promise(r=>c.toBlob(r,'image/jpeg',.82));
   return{thumb,w,h};
 }
+function blankThumb(){ // for videos the browser cannot decode: grey square with a play mark
+  const c=document.createElement('canvas');c.width=c.height=240;const g=c.getContext('2d');
+  g.fillStyle='#55524c';g.fillRect(0,0,240,240);g.fillStyle='#fff';g.beginPath();g.moveTo(95,80);g.lineTo(165,120);g.lineTo(95,160);g.fill();
+  return new Promise(r=>c.toBlob(r,'image/jpeg',.8));
+}
+async function videoThumb(blob){
+  const u=URL.createObjectURL(blob);
+  try{
+    const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';v.src=u;
+    await new Promise((res,rej)=>{v.onloadeddata=res;v.onerror=()=>rej(Error('video'));setTimeout(()=>rej(Error('timeout')),15000)});
+    const dur=isFinite(v.duration)?v.duration:0;
+    await new Promise(res=>{v.onseeked=res;setTimeout(res,3000);try{v.currentTime=Math.min(1,dur/3||0.1)}catch(e){res()}});
+    const w=v.videoWidth,h=v.videoHeight;if(!w||!h)throw Error('size');
+    const k=Math.min(1,420/Math.min(w,h)),c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);
+    c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+    return{thumb:await new Promise(r=>c.toBlob(r,'image/jpeg',.82)),w,h,dur};
+  }catch(e){return{thumb:await blankThumb(),w:0,h:0,dur:0}}
+  finally{URL.revokeObjectURL(u)}
+}
+const mediaThumb=(blob,type)=>type.startsWith('video/')?videoThumb(blob):makeThumb(blob);
 async function exifDate(f){ // DateTimeOriginal from JPEG EXIF, 0 if none
   try{
     const b=new DataView(await f.slice(0,262144).arrayBuffer());
@@ -266,8 +294,8 @@ async function exifDate(f){ // DateTimeOriginal from JPEG EXIF, 0 if none
 }
 async function askPersist(){try{if(navigator.storage&&navigator.storage.persist&&!(await navigator.storage.persisted()))await navigator.storage.persist()}catch(e){}}
 async function addFiles(files){
-  files=files.filter(f=>(f.type||'').startsWith('image/')||IMG_RE.test(f.name||''));
-  if(!files.length)return;
+  files=files.filter(f=>/^(image|video)\//.test(f.type||'')||IMG_RE.test(f.name||''));
+  if(!files.length)return toast('写真か動画のファイルではありませんでした');
   const album=S.page==='album'?S.album:'';
   let ok=0,ng=0;
   for(const[i,f]of files.entries()){
@@ -275,14 +303,14 @@ async function addFiles(files){
     try{
       const type=f.type||mimeOf(f.name||'');
       const blob=new Blob([f],{type});
-      const {thumb,w,h}=await makeThumb(blob);
-      const taken=await exifDate(blob)||f.lastModified||Date.now();
-      const m={id:newId(),album,taken,added:Date.now(),w,h,type,name:f.name||'',size:f.size,trashed:0,thumb};
+      const {thumb,w,h,dur}=await mediaThumb(blob,type);
+      const taken=(type.startsWith('image/')&&await exifDate(blob))||f.lastModified||Date.now();
+      const m={id:newId(),album,taken,added:Date.now(),w,h,dur:dur||0,type,name:f.name||'',size:f.size,trashed:0,thumb};
       await putPhoto(m,blob);S.items.push(m);ok++;
     }catch(e){console.error(e);ng++}
   }
   busy();askPersist();render();
-  toast(`${ok} 枚を保存しました${album?`（「${album}」に入れました）`:''}${ng?`。${ng} 枚は読めませんでした`:''}`,3200);
+  toast(`${ok} 件を保存しました${album?`（「${album}」に入れました）`:''}${ng?`。${ng} 件は読めませんでした`:''}`,3200);
 }
 
 /* ---------- render ---------- */
@@ -296,12 +324,12 @@ function render(){
   S.cur=isGrid()?list():[];
   const sel=S.sel,n=S.cur.length,P=S.page;
   let h='';
-  if(sel)h=`<button class=back data-a=selX>キャンセル</button><h1 style="text-align:center">${sel.size} 枚を選択中</h1><button class=tb data-a=selAll>すべて選ぶ</button>`;
-  else if(P==='photos')h=`<h1>写真<small>${n} 枚</small></h1>${n?'<button class=tb data-a=selOn>選択</button>':''}`;
+  if(sel)h=`<button class=back data-a=selX>キャンセル</button><h1 style="text-align:center">${sel.size} 件を選択中</h1><button class=tb data-a=selAll>すべて選ぶ</button>`;
+  else if(P==='photos')h=`<h1>写真<small>${n} 件</small></h1>${n?'<button class=tb data-a=selOn>選択</button>':''}`;
   else if(P==='albums')h=`<h1>アルバム</h1><button class=tb data-a=addA>＋ 新しいアルバム</button>`;
-  else if(P==='album')h=`<button class=back data-a=toAlbums>‹ アルバム</button><h1>${esc(S.album)}<small>${n} 枚</small></h1>${n?'<button class=tb data-a=selOn>選択</button>':''}<button class=tb data-a=amenu>編集</button>`;
+  else if(P==='album')h=`<button class=back data-a=toAlbums>‹ アルバム</button><h1>${esc(S.album)}<small>${n} 件</small></h1>${n?'<button class=tb data-a=selOn>選択</button>':''}<button class=tb data-a=amenu>編集</button>`;
   else if(P==='settings')h=`<h1>設定</h1>`;
-  else if(P==='trash')h=`<button class=back data-a=toSettings>‹ 設定</button><h1>ゴミ箱<small>${n} 枚</small></h1>${n?'<button class=tb data-a=selOn>選択</button><button class="tb dan" data-a=emptyT>空にする</button>':''}`;
+  else if(P==='trash')h=`<button class=back data-a=toSettings>‹ 設定</button><h1>ゴミ箱<small>${n} 件</small></h1>${n?'<button class=tb data-a=selOn>選択</button><button class="tb dan" data-a=emptyT>空にする</button>':''}`;
   $('#top').innerHTML=h;
   $('#fab').hidden=!!sel||!(P==='photos'||P==='album');
   $('#tabs').hidden=!!sel;
@@ -318,15 +346,15 @@ function renderGrid(){
   M.classList.toggle('sel',!!S.sel);
   if(!L.length){
     M.innerHTML=P==='trash'?`<div class=empty><b>ゴミ箱は空です</b>消した写真はここに 30 日のこり、そのあと自動で消えます。</div>`
-      :P==='album'?`<div class=empty><b>まだ写真がありません</b>右下の「写真を追加」で、このアルバムに入れられます。<br>「写真」タブから選んで入れることもできます。</div>`
-      :`<div class=empty><b>まだ写真がありません</b>右下の「写真を追加」から入れてください。<div class=hint>🔒 写真はこのスマホの中だけに保存されます。Google フォトやネットには上がりません。<br>ギャラリーから入れた写真は、元の写真がギャラリーに残ります。見られたくなければ、入れたあとでギャラリーから消してください。</div></div>`;
+      :P==='album'?`<div class=empty><b>まだ何もありません</b>右下の「追加」で、このアルバムに入れられます。<br>「写真」タブから選んで入れることもできます。</div>`
+      :`<div class=empty><b>まだ何もありません</b>右下の「追加」から写真や動画を入れてください。<div class=hint>🔒 このスマホの中だけに保存されます。Google フォトやネットには上がりません。<br>ギャラリーから入れたものは、元がギャラリーに残ります。見られたくなければ、入れたあとでギャラリーから消してください。<br>📤 ほかのアプリの「共有」から Shelf を選んでも入れられます。</div></div>`;
     return;
   }
   let out='',key='';
   L.forEach((m,i)=>{
     const d=new Date(P==='trash'?m.trashed:m.taken),k=P==='trash'?'消した順':`${d.getFullYear()}年${d.getMonth()+1}月`;
     if(k!==key){if(key)out+='</div>';out+=`<div class=sec>${k}</div><div class=g>`;key=k}
-    out+=`<div class="c${S.sel&&S.sel.has(m.id)?' on':''}" data-i="${i}"><img src="${turl(m)}" alt="" loading=lazy decoding=async></div>`;
+    out+=`<div class="c${S.sel&&S.sel.has(m.id)?' on':''}" data-i="${i}"><img src="${turl(m)}" alt="" loading=lazy decoding=async>${isVid(m)?`<span class=dur>▶ ${m.dur?fmtDur(m.dur):'動画'}</span>`:''}</div>`;
   });
   M.innerHTML=out+'</div>';
 }
@@ -367,8 +395,8 @@ function pick(sel){S.picking=Date.now();const i=$(sel);i.value='';i.click()}
 $('#pick').onchange=e=>addFiles([...e.target.files]);
 $('#cam').onchange=e=>addFiles([...e.target.files]);
 $('#zipin').onchange=e=>{const f=e.target.files[0];if(f)importZip(f)};
-function addMenu(){sheet(S.page==='album'?`「${S.album}」に追加`:'写真を追加',[
-  {label:'ギャラリーから選ぶ',sub:'何枚でも選べます。元の写真はギャラリーに残ります',fn:()=>pick('#pick')},
+function addMenu(){sheet(S.page==='album'?`「${S.album}」に追加`:'写真・動画を追加',[
+  {label:'ギャラリーから選ぶ（写真・動画）',sub:'何件でも選べます。元はギャラリーに残ります',fn:()=>pick('#pick')},
   {label:'カメラで撮る',sub:'撮った写真はここにだけ保存されます（ギャラリーには入りません）',fn:()=>pick('#cam')}])}
 async function newAlbum(){const n=await dialog({title:'新しいアルバム',body:'アルバムの名前を入れてください',input:'',ok:'作る'});
   if(!n)return null;if(!albums.includes(n)){albums.push(n);saveAlbums()}return n}
@@ -419,6 +447,7 @@ const ACT={
   expAll:()=>exportZip(live().map(m=>m.id)),
   impZip:()=>pick('#zipin'),
   vClose:()=>history.back(),
+  vPrev:()=>go(-1),vNext:()=>go(1),
   vMove:()=>moveTo([S.cur[V.i].id],afterV),
   vTrash:async()=>{await toTrash([S.cur[V.i].id]);afterV()},
   vRes:async()=>{await restore([S.cur[V.i].id]);afterV()},
@@ -433,14 +462,20 @@ document.addEventListener('click',e=>{
 
 /* ---------- zip (store, no compression) ---------- */
 const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
-function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+function crcStep(c,u){for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return c}
+function crc32(u){return(crcStep(0xFFFFFFFF,u)^0xFFFFFFFF)>>>0}
+async function crcBlob(b){ // read in chunks so large videos are not loaded at once
+  let c=0xFFFFFFFF;const r=b.stream().getReader();
+  for(;;){const{done,value}=await r.read();if(done)break;c=crcStep(c,value)}
+  return(c^0xFFFFFFFF)>>>0;
+}
 function dosTime(ts){const d=new Date(ts);return{time:(d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1),date:((Math.max(1980,d.getFullYear())-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate()}}
 const putAll=(dv,list)=>list.forEach(([o,v,s])=>s===4?dv.setUint32(o,v,true):dv.setUint16(o,v,true));
 function zipWriter(){
   const parts=[],cd=[],enc=new TextEncoder();let off=0;
   return{
-    add(name,u8,body,ts){
-      const nm=enc.encode(name),crc=crc32(u8),{time,date}=dosTime(ts||Date.now()),n=u8.length;
+    add(name,crc,n,body,ts){
+      const nm=enc.encode(name),{time,date}=dosTime(ts||Date.now());
       const lh=new DataView(new ArrayBuffer(30));
       putAll(lh,[[0,0x04034b50,4],[4,20,2],[6,0x0800,2],[8,0,2],[10,time,2],[12,date,2],[14,crc,4],[18,n,4],[22,n,4],[26,nm.length,2],[28,0,2]]);
       const ch=new DataView(new ArrayBuffer(46));
@@ -464,10 +499,10 @@ async function exportZip(ids){
       busy(`書き出しています… ${i+1} / ${ms.length}`);
       const blob=await req(store('full').get(m.id));if(!blob)continue;
       const name=`${safe(m.album||'未分類')}/${stamp(m.taken)}_${m.id}.${extOf(m.type,m.name)}`;
-      z.add(name,new Uint8Array(await blob.arrayBuffer()),blob,m.taken);
+      z.add(name,await crcBlob(blob),blob.size,blob,m.taken);
       meta.push({file:name,id:m.id,album:m.album,taken:m.taken,added:m.added,name:m.name,type:m.type});
     }
-    const j=new TextEncoder().encode(JSON.stringify(meta));z.add('shelf.json',j,j,Date.now());
+    const j=new TextEncoder().encode(JSON.stringify(meta));z.add('shelf.json',crc32(j),j.length,j,Date.now());
     download(z.finish(),`shelf_${stamp(Date.now())}.zip`);
     if(ms.length===live().length)LS.set('lastExport',Date.now());
     S.sel=null;render();busy();toast(`${meta.length} 枚を zip にしました。スマホの「ダウンロード」に入ります`,3800);
@@ -507,10 +542,10 @@ async function importZip(file){
       if(x.id&&have.has(x.id)){skip++;continue}
       try{
         const type=x.type||mimeOf(e.name),blob=new Blob([await entBlob(file,e)],{type});
-        const {thumb,w,h}=await makeThumb(blob);
+        const {thumb,w,h,dur}=await mediaThumb(blob,type);
         let album=x.album!=null?x.album:(e.name.includes('/')?e.name.split('/')[0]:'');if(album==='未分類')album='';
         if(album&&!albums.includes(album)){albums.push(album);saveAlbums()}
-        const m={id:x.id||newId(),album,taken:x.taken||await exifDate(blob)||Date.now(),added:x.added||Date.now(),w,h,type,name:x.name||e.name.split('/').pop(),size:blob.size,trashed:0,thumb};
+        const m={id:x.id||newId(),album,taken:x.taken||await exifDate(blob)||Date.now(),added:x.added||Date.now(),w,h,dur:dur||0,type,name:x.name||e.name.split('/').pop(),size:blob.size,trashed:0,thumb};
         await putPhoto(m,blob);S.items.push(m);have.add(m.id);ok++;
       }catch(err){console.error(err);ng++}
     }
@@ -535,7 +570,7 @@ MN.addEventListener('click',e=>{
 
 /* ---------- viewer ---------- */
 const V={i:0,url:null,sc:1,tx:0,ty:0,lastTap:0,tapT:0,lastTouch:0};
-const vimg=$('#vimg'),vst=$('#vstage');
+const vimg=$('#vimg'),vst=$('#vstage'),vvid=$('#vvid');
 function apply(){vimg.style.transform=`translate(${V.tx}px,${V.ty}px) scale(${V.sc})`}
 function resetZoom(){V.sc=1;V.tx=0;V.ty=0;apply()}
 function openViewer(i){V.i=i;const v=$('#viewer');v.hidden=false;v.classList.remove('bare');history.pushState({v:1},'');showV()}
@@ -543,14 +578,19 @@ async function showV(){
   const m=S.cur[V.i];if(!m)return;
   resetZoom();vimg.src=turl(m);
   const trash=S.page==='trash';
-  $('#vinfo').innerHTML=`${fmtDate(m.taken)}<br><small>${V.i+1} / ${S.cur.length} 枚目${m.album?'　📁 '+esc(m.album):''}</small>`;
-  $('#vbot').innerHTML=trash?`<button data-a=vRes>${IC.undo}元に戻す</button><button class=dan data-a=vDel>${IC.trash}完全に消す</button>`
-    :`<button data-a=vMove>${IC.folder}アルバムに入れる</button><button class=dan data-a=vTrash>${IC.trash}ゴミ箱へ</button>`;
+  const vid=isVid(m),vw=$('#viewer');
+  vw.classList.toggle('isvid',vid);vw.classList.remove('bare');
+  vvid.pause();vvid.removeAttribute('src');vvid.hidden=!vid;vimg.hidden=vid;
+  $('#vinfo').innerHTML=`${fmtDate(m.taken)}<br><small>${V.i+1} / ${S.cur.length}${vid&&m.dur?'　▶ '+fmtDur(m.dur):''}${m.album?'　📁 '+esc(m.album):''}</small>`;
+  const nav=vid?`<button data-a=vPrev ${V.i>0?'':'disabled'}>‹ 前へ</button>`:'',nav2=vid?`<button data-a=vNext ${V.i<S.cur.length-1?'':'disabled'}>次へ ›</button>`:'';
+  $('#vbot').innerHTML=nav+(trash?`<button data-a=vRes>${IC.undo}元に戻す</button><button class=dan data-a=vDel>${IC.trash}完全に消す</button>`
+    :`<button data-a=vMove>${IC.folder}アルバムに入れる</button><button class=dan data-a=vTrash>${IC.trash}ゴミ箱へ</button>`)+nav2;
   const blob=await req(store('full').get(m.id));
   if(S.cur[V.i]!==m||!blob)return;
-  if(V.url)URL.revokeObjectURL(V.url);V.url=URL.createObjectURL(blob);vimg.src=V.url;
+  if(V.url)URL.revokeObjectURL(V.url);V.url=URL.createObjectURL(blob);
+  if(vid)vvid.src=V.url;else vimg.src=V.url;
 }
-function closeViewer(){$('#viewer').hidden=true;if(V.url){URL.revokeObjectURL(V.url);V.url=null}vimg.removeAttribute('src')}
+function closeViewer(){$('#viewer').hidden=true;vvid.pause();vvid.removeAttribute('src');if(V.url){URL.revokeObjectURL(V.url);V.url=null}vimg.removeAttribute('src')}
 function afterV(){if($('#viewer').hidden)return;if(!S.cur.length){history.back();return}V.i=Math.min(V.i,S.cur.length-1);showV()}
 function go(d){const n=V.i+d;if(n<0||n>=S.cur.length){apply();return}V.i=n;showV()}
 addEventListener('popstate',()=>{closeSheet();if(!$('#viewer').hidden)closeViewer()});
@@ -564,10 +604,12 @@ const T={};
 const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
 const mid=t=>({x:(t[0].clientX+t[1].clientX)/2,y:(t[0].clientY+t[1].clientY)/2});
 vst.addEventListener('touchstart',e=>{
+  if(!vvid.hidden){T.mode=null;return} // videos: leave touches to the player controls
   if(e.touches.length===2){Object.assign(T,{mode:'pinch',d0:dist(e.touches),s0:V.sc,tx0:V.tx,ty0:V.ty,c0:mid(e.touches)})}
   else if(e.touches.length===1){const t=e.touches[0];Object.assign(T,{mode:V.sc>1?'pan':'swipe',x0:t.clientX,y0:t.clientY,tx0:V.tx,ty0:V.ty,dx:0,dy:0,t0:Date.now()})}
 },{passive:true});
 vst.addEventListener('touchmove',e=>{
+  if(!T.mode)return;
   e.preventDefault();
   if(T.mode==='pinch'&&e.touches.length===2){V.sc=Math.min(5,Math.max(1,T.s0*dist(e.touches)/T.d0));const c=mid(e.touches);V.tx=T.tx0+(c.x-T.c0.x);V.ty=T.ty0+(c.y-T.c0.y);apply()}
   else if(e.touches.length===1&&T.mode){const t=e.touches[0];T.dx=t.clientX-T.x0;T.dy=t.clientY-T.y0;
@@ -575,7 +617,7 @@ vst.addEventListener('touchmove',e=>{
     else if(T.mode==='swipe')vimg.style.transform=Math.abs(T.dx)>Math.abs(T.dy)?`translateX(${T.dx}px)`:`translateY(${Math.max(0,T.dy)}px)`}
 },{passive:false});
 vst.addEventListener('touchend',e=>{
-  if(e.touches.length)return;V.lastTouch=Date.now();
+  if(e.touches.length||!T.mode)return;V.lastTouch=Date.now();
   const t=e.changedTouches[0],small=Math.abs(T.dx||0)<10&&Math.abs(T.dy||0)<10&&Date.now()-T.t0<300;
   if(T.mode==='swipe'){
     if(Math.abs(T.dx)>70&&Math.abs(T.dx)>Math.abs(T.dy))go(T.dx<0?1:-1);
@@ -585,7 +627,7 @@ vst.addEventListener('touchend',e=>{
   else if(T.mode==='pan'&&small)tap(t.clientX,t.clientY);
   T.mode=null;
 });
-vst.addEventListener('click',e=>{if(Date.now()-V.lastTouch<700)return;tap(e.clientX,e.clientY)});
+vst.addEventListener('click',e=>{if(!vvid.hidden||Date.now()-V.lastTouch<700)return;tap(e.clientX,e.clientY)});
 $('#viewer').addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('keydown',e=>{
   if($('#viewer').hidden||!$('#lock').hidden||!$('#dlg').hidden)return;
@@ -699,6 +741,19 @@ document.addEventListener('visibilitychange',()=>{
   document.body.classList.remove('veil');
 });
 
+/* files sent from other apps' "share" menu: sw.js parks them in the 'shelf-share' cache */
+async function takeShared(){
+  const q=new URLSearchParams(location.search).get('shared');
+  if(q!=null)history.replaceState(null,'',location.pathname);
+  if(q==='0')return toast('リンクや文字は保存できません。写真・動画のファイルを共有してください',4500);
+  if(!('caches' in window))return;
+  const c=await caches.open('shelf-share'),ks=await c.keys();if(!ks.length)return;
+  const files=[];
+  for(const k of ks){const r=await c.match(k);if(r){const b=await r.blob();
+    files.push(new File([b],decodeURIComponent(r.headers.get('x-name')||'shared'),{type:r.headers.get('content-type')||b.type,lastModified:+(r.headers.get('x-time')||Date.now())}))}
+    await c.delete(k)}
+  if(files.length)await addFiles(files);
+}
 /* ---------- start ---------- */
 (async()=>{
   const pw=LS.get('pw',null);
@@ -709,6 +764,7 @@ document.addEventListener('visibilitychange',()=>{
   if(old.length)await purge(old);
   render();
   if(!pw&&!LS.get('pwAsked',0))showLock('set');
+  takeShared();
   const L2=live(),last=LS.get('lastExport',0);
   const since=last||L2.reduce((a,m)=>Math.min(a,m.added),Date.now());
   if(L2.length>=20&&Date.now()-since>30*DAY)setTimeout(()=>toast('ひと月以上、控えを書き出していません。設定 › 書き出す からどうぞ',5000),1500);
